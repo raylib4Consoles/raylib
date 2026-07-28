@@ -2171,6 +2171,15 @@ void rlCheckErrors(void)
 #endif
 }
 
+#if defined(GRAPHICS_API_OPENGL_11)
+// Blend state shadow for the OpenGL 1.1 path (no RLGL global on this
+// backend) -- see rlSetBlendMode()/rlSetBlendFactors() below
+static int rlGl11BlendMode = RL_BLEND_ALPHA;
+static int rlGl11BlendSrcFactor = 0x0302;      // GL_SRC_ALPHA
+static int rlGl11BlendDstFactor = 0x0303;      // GL_ONE_MINUS_SRC_ALPHA
+static bool rlGl11BlendFactorsModified = false;
+#endif
+
 // Set blend mode
 void rlSetBlendMode(int mode)
 {
@@ -2204,6 +2213,31 @@ void rlSetBlendMode(int mode)
         RLGL.State.currentBlendMode = mode;
         RLGL.State.glCustomBlendModeModified = false;
     }
+#elif defined(GRAPHICS_API_OPENGL_11)
+    // OpenGL 1.1 has no batching/state-shadow system (the RLGL global is
+    // only compiled for GL 3.3/ES2), so blend state is tracked in local
+    // statics and applied with plain glBlendFunc() calls. Note some 1.1-era
+    // drivers (e.g. GLdc on the Dreamcast PVR) provide no glBlendEquation
+    // at all -- the hardware is implicitly FUNC_ADD -- so only the blend
+    // FACTORS are programmed here and the equation is fixed at additive.
+    // RL_BLEND_SUBTRACT_COLORS and RL_BLEND_CUSTOM_SEPARATE need
+    // glBlendEquation/glBlendFuncSeparate and are unsupported on this path.
+    if ((rlGl11BlendMode != mode) || ((mode == RL_BLEND_CUSTOM) && rlGl11BlendFactorsModified))
+    {
+        switch (mode)
+        {
+            case RL_BLEND_ALPHA: glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); break;
+            case RL_BLEND_ADDITIVE: glBlendFunc(GL_ONE, GL_ONE); break;
+            case RL_BLEND_MULTIPLIED: glBlendFunc(GL_DST_COLOR, GL_ZERO); break;
+            case RL_BLEND_ADD_COLORS: glBlendFunc(GL_ONE, GL_ONE); break;
+            case RL_BLEND_ALPHA_PREMULTIPLY: glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
+            case RL_BLEND_CUSTOM: glBlendFunc(rlGl11BlendSrcFactor, rlGl11BlendDstFactor); break;
+            default: break;
+        }
+
+        rlGl11BlendMode = mode;
+        rlGl11BlendFactorsModified = false;
+    }
 #endif
 }
 
@@ -2220,6 +2254,17 @@ void rlSetBlendFactors(int glSrcFactor, int glDstFactor, int glEquation)
         RLGL.State.glBlendEquation = glEquation;
 
         RLGL.State.glCustomBlendModeModified = true;
+    }
+#elif defined(GRAPHICS_API_OPENGL_11)
+    // Stored (not applied) until BeginBlendMode(RL_BLEND_CUSTOM), matching
+    // the GL 3.3/ES2 path's contract. The equation is ignored -- see
+    // rlSetBlendMode()'s OpenGL 1.1 note (FUNC_ADD-only drivers).
+    (void)glEquation;
+    if ((rlGl11BlendSrcFactor != glSrcFactor) || (rlGl11BlendDstFactor != glDstFactor))
+    {
+        rlGl11BlendSrcFactor = glSrcFactor;
+        rlGl11BlendDstFactor = glDstFactor;
+        rlGl11BlendFactorsModified = true;
     }
 #endif
 }
