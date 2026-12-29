@@ -124,7 +124,7 @@ RAYLIB_CONFIG_FLAGS  ?= NONE
 
 # Include raylib modules on compilation
 # NOTE: Some programs like tools could not require those modules
-ifeq ($(PLATFORM), $(filter $(PLATFORM),PLATFORM_DREAMCAST PLATFORM_VITA))
+ifeq ($(PLATFORM), $(filter $(PLATFORM),PLATFORM_DREAMCAST PLATFORM_VITA PLATFORM_DESKTOP))
 RAYLIB_MODULE_AUDIO  ?= TRUE
 else
 RAYLIB_MODULE_AUDIO  ?= FALSE
